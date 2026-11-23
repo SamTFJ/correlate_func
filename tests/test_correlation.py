@@ -1,15 +1,25 @@
-from correlate import correlate_func, load_filter
+"""
+Testa a correlação do Requisito 1 contra o SciPy e o OpenCV.
+
+Uso:
+  poetry run python -m tests.test_correlation
+"""
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
-import json
 import cv2
 import scipy.signal
 
-IMAGES = ["images/Shapes.png", "images/Figure1.png"]
+from pdi import KernelBank, correlate_func
+
+ROOT = Path(__file__).parent.parent
+IMAGES = [ROOT / "images" / "Shapes.png", ROOT / "images" / "Figure1.png"]
 
 # Filtros do json + máscaras quaisquer (tamanhos ímpares, pares e não quadrados)
-with open('filters.json', 'r') as f:
-    names = list(json.load(f).keys())
+bank = KernelBank()
+load_filter = bank.get
+names = bank.names()
 rng = np.random.default_rng(0)
 random_kernels = {f'aleatoria {s[0]}x{s[1]}': rng.standard_normal(s)
                   for s in [(5, 5), (7, 7), (4, 4), (1, 3), (3, 2)]}
@@ -33,7 +43,7 @@ failures = 0
 for path in IMAGES:
     rgb = plt.imread(path)[:, :, :3].astype(np.float64)
     gray = rgb.mean(axis=2)
-    print(f'\n=== {path} {rgb.shape}')
+    print(f'\n=== {path.relative_to(ROOT)} {rgb.shape}')
 
     tests = [(n, load_filter(n), n) for n in names]
     tests += [(n, k, k) for n, k in random_kernels.items()]
@@ -60,7 +70,7 @@ for path in IMAGES:
 print(f'\n{failures} falha(s)')
 
 # --- Exibição lado a lado na Figure1 ---
-img = plt.imread("images/Figure1.png")[:, :, :3].mean(axis=2)
+img = plt.imread(IMAGES[1])[:, :, :3].mean(axis=2)
 smooth = correlate_func(img, 'gauss')
 gx = correlate_func(smooth, 'sobel_x')
 gy = correlate_func(smooth, 'sobel_y')
