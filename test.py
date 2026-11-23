@@ -1,45 +1,78 @@
-from correlate import correlate_func
+from correlate import correlate_func, load_filter
 import matplotlib.pyplot as plt
 import numpy as np
 import json
 import cv2
 import scipy.signal
 
-# 1. Carrega a imagem e converte para tons de cinza (canal único)
-img = plt.imread("images/Shapes.png")
-if img.ndim == 3:
-    img = img[:, :, 0]
+IMAGES = ["images/Shapes.png", "images/Figure1.png"]
 
-# 2. Carrega o mesmo filtro do JSON para usar nas funções de referência
+# Filtros do json + máscaras quaisquer (tamanhos ímpares, pares e não quadrados)
 with open('filters.json', 'r') as f:
-    filters = json.load(f)
-kernel = np.array(filters['mean'], dtype=np.float32)
+    names = list(json.load(f).keys())
+rng = np.random.default_rng(0)
+random_kernels = {f'aleatoria {s[0]}x{s[1]}': rng.standard_normal(s)
+                  for s in [(5, 5), (7, 7), (4, 4), (1, 3), (3, 2)]}
 
-# --- Executa as 3 funções ---
 
-# 1. Sua implementação personalizada
-output_1 = correlate_func(input="images/Shapes.png", kernel='mean', zero_ext=True, color=True)
+def reference(img, kernel, mode):
+    # Correlação de referência do SciPy, aplicada canal a canal
+    if img.ndim == 2:
+        return scipy.signal.correlate2d(img, kernel, mode=mode, boundary='fill', fillvalue=0)
+    return np.stack([reference(img[:, :, c], kernel, mode) for c in range(img.shape[2])], axis=2)
 
-# 2. SciPy: correlate2d com preenchimento com zeros (boundary='fill') e mesmo tamanho ('same')
-output_2 = scipy.signal.correlate2d(img, kernel, mode='same', boundary='fill', fillvalue=0)
 
-# 3. OpenCV: filter2D (em PDI, filter2D calcula correlação cruzada 2D com borderType constante=0)
-output_3 = cv2.filter2D(src=img, ddepth=-1, kernel=kernel, borderType=cv2.BORDER_CONSTANT)
+def check(label, ours, ref):
+    assert ours.shape == ref.shape, f'{label}: formato {ours.shape} != {ref.shape}'
+    diff = np.abs(ours - ref).max()
+    assert np.allclose(ours, ref, atol=1e-6), f'{label}: diferença máxima {diff:.2e}'
+    print(f'OK  {label:45s} formato={str(ours.shape):15s} dif. máx={diff:.1e}')
 
-# --- Exibição lado a lado para comparação ---
-fig, axes = plt.subplots(1, 3, figsize=(15, 5))
 
-axes[0].imshow(output_1, cmap='gray')
-axes[0].set_title("correlate_func")
-axes[0].axis('off')
+failures = 0
+for path in IMAGES:
+    rgb = plt.imread(path)[:, :, :3].astype(np.float64)
+    gray = rgb.mean(axis=2)
+    print(f'\n=== {path} {rgb.shape}')
 
-axes[1].imshow(output_2, cmap='gray')
-axes[1].set_title("scipy.signal.correlate2d")
-axes[1].axis('off')
+    tests = [(n, load_filter(n), n) for n in names]
+    tests += [(n, k, k) for n, k in random_kernels.items()]
 
-axes[2].imshow(output_3, cmap='gray')
-axes[2].set_title("cv2.filter2D (OpenCV)")
-axes[2].axis('off')
+    for kname, kernel, arg in tests:
+        # Testa imagem em tons de cinza e colorida, com e sem zero padding
+        for img, tipo in [(gray, 'cinza'), (rgb, 'RGB')]:
+            for zero_ext, mode in [(True, 'same'), (False, 'valid')]:
+                label = f'{kname} | {tipo} | {mode}'
+                try:
+                    check(label, correlate_func(img, arg, zero_ext=zero_ext), reference(img, kernel, mode))
+                except AssertionError as e:
+                    failures += 1
+                    print(f'ERRO {e}')
+
+    # Comparação também com o OpenCV (filter2D calcula correlação, borda constante = 0)
+    k = load_filter('gauss')
+    ref_cv = cv2.filter2D(gray, -1, k, borderType=cv2.BORDER_CONSTANT)
+    check('gauss | cinza | OpenCV filter2D', correlate_func(gray, 'gauss'), ref_cv)
+
+    # Passando o caminho do arquivo diretamente
+    check('mean | caminho do arquivo', correlate_func(path, 'mean'), reference(plt.imread(path), load_filter('mean'), 'same'))
+
+print(f'\n{failures} falha(s)')
+
+# --- Exibição lado a lado na Figure1 ---
+img = plt.imread("images/Figure1.png")[:, :, :3].mean(axis=2)
+smooth = correlate_func(img, 'gauss')
+gx = correlate_func(smooth, 'sobel_x')
+gy = correlate_func(smooth, 'sobel_y')
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 6))
+for ax, (title, im) in zip(axes, [("original", img),
+                                  ("gauss (correlate_func)", smooth),
+                                  ("gauss (scipy)", reference(img, load_filter('gauss'), 'same')),
+                                  ("|Sobel| após gauss", np.hypot(gx, gy))]):
+    ax.imshow(im, cmap='gray')
+    ax.set_title(title)
+    ax.axis('off')
 
 plt.tight_layout()
 plt.show()
