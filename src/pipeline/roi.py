@@ -1,7 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-def pipeline_func(image):
+def roi_func(image):
     # Lê a imagem
     figure = plt.imread(image)
 
@@ -13,3 +13,4 @@ def pipeline_func(image):
 
     clean_image[mascara_azul] = figure[mascara_azul]
 
+    return clean_image

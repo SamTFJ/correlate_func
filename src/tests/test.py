@@ -1,4 +1,4 @@
-from correlate import correlate_func
+from ..correlate import correlate_func
 import matplotlib.pyplot as plt
 import numpy as np
 import json
