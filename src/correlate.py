@@ -56,6 +56,3 @@ def correlate_func(input, kernel=['mean','gauss'], zero_ext=True, color=True):
                 output[i,j,k] = np.sum(window * filter)
 
     return output
-
-
-
