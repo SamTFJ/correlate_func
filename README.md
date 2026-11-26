@@ -12,7 +12,7 @@ A correlação 2D desliza uma máscara sobre a imagem e calcula, em cada posiç�
 
 ## Diagrama de Funcionamento
 
-O diagrama interativo está em [`pipeline/diagrama_pipeline.excalidraw`](pipeline/diagrama_pipeline.excalidraw) — abra no [Excalidraw](https://excalidraw.com) ou com a extensão do VS Code.
+O diagrama detalhado (funções, parâmetros, máscaras, dados passados entre etapas e imagens de saída) está em [`diagrama_pipeline.excalidraw`](diagrama_pipeline.excalidraw) — abra no [Excalidraw](https://excalidraw.com) ou com a extensão do VS Code.
 
 ```
 images/Figure1.png
@@ -29,6 +29,8 @@ images/Figure1.png
        │                       │                       │
        └───────────────────────┴───────────────────────┘
                    correlation.py  (Correlator / correlate_func / KernelBank ← filters.json)
+
+Funções das etapas 1–5: pipeline/etapas.py  ·  Teste da correlação: 00_teste_correlacao.ipynb
 ```
 
 ---
@@ -45,8 +47,9 @@ correlate_func/
 ├── pipeline/                       # Código e notebooks
 │   ├── correlation.py              # Requisito 1: Correlator, correlate_func, KernelBank
 │   ├── filters.json                # Máscaras: mean, gauss, gauss5, sobel_x, sobel_y, laplacian
-│   ├── diagrama_pipeline.excalidraw# Diagrama interativo do fluxo
+│   ├── etapas.py                   # Requisito 2: funções das etapas 1–5 (usadas pelos notebooks)
 │   │
+│   ├── 00_teste_correlacao.ipynb        # Teste do Requisito 1 com as imagens de images/
 │   ├── 01_segmentacao_roi.ipynb         # Etapa 1: detecta e recorta os 3 gráficos
 │   ├── 02_remocao_elementos_graficos.ipynb  # Etapa 2: remove grade, eixos e rótulos
 │   ├── 03_reducao_ruido_e_bordas.ipynb  # Etapa 3: Gaussiano + Sobel via correlation.py
@@ -54,11 +57,11 @@ correlate_func/
 │   └── 05_exportacao_wav.ipynb          # Etapa 5: grava .wav e versões em loop
 │
 │   └── output/                     # Gerado pelos notebooks
+│       ├── 00_teste_correlacao/    # shapes_* e testpat_*: original, mean, gauss, gauss5, sobel, laplaciano
 │       ├── 01_segmentacao/         # ROIs originais + mapa de bordas
 │       ├── 02_remocao_elementos/   # ROIs sem grade e sem rótulos
 │       ├── 03_ruido_e_bordas/      # Sobel X, Sobel Y, magnitude, curvas suavizadas
 │       ├── 04_extracao_amostragem/ # Curvas extraídas + comparação de espectros
-│       ├── figures/                # Conjunto completo de figuras intermediárias
 │       └── wav/
 │           ├── normal.wav          # 0,5 s — PCM 16 bits, 5000 Hz, mono
 │           ├── still.wav
@@ -67,6 +70,8 @@ correlate_func/
 │           ├── still_loop.wav
 │           └── vsd_loop.wav
 │
+├── main.py                         # Roda todos os notebooks em ordem
+├── diagrama_pipeline.excalidraw    # Diagrama detalhado do fluxo
 ├── pyproject.toml
 ├── poetry.toml                     # Configura .venv local
 └── poetry.lock
@@ -84,7 +89,17 @@ poetry install --no-root
 
 > O ambiente virtual é criado em `.venv/` na raiz do projeto (configurado via `poetry.toml`).
 
-### 2. Abrir os notebooks
+### 2. Rodar o pipeline inteiro
+
+```bash
+poetry run python main.py            # executa os notebooks 00 → 05 em ordem
+poetry run python main.py 1 2 5      # só as etapas escolhidas (número do notebook)
+poetry run python main.py --salvar   # também grava as saídas dentro dos .ipynb
+```
+
+O `main.py` executa o código de cada notebook sem abrir janelas (as figuras vão direto para `pipeline/output/`). Se um notebook falhar, ele para e mostra o notebook e a célula do erro. O `--salvar` usa o Jupyter (`poetry run pip install jupyter`). O pipeline completo leva cerca de 2 minutos, a maior parte no teste da correlação com a imagem de 1024x1024.
+
+### 3. Abrir os notebooks
 
 ```bash
 # Instalar Jupyter caso não tenha
@@ -94,7 +109,7 @@ poetry run pip install jupyter
 poetry run jupyter notebook pipeline/
 ```
 
-> Execute os notebooks **em ordem** (01 → 05). Cada um usa diretamente `pipeline/correlation.py` e grava seus resultados em `pipeline/output/`.
+> Execute os notebooks **em ordem** (00 → 05). Cada um importa as funções de `pipeline/etapas.py` (que usa `pipeline/correlation.py`) e grava seus resultados na pasta numerada correspondente em `pipeline/output/`.
 
 ---
 
@@ -116,6 +131,20 @@ from pipeline.correlation import correlate_func
 suavizada = correlate_func(imagem, 'gauss')
 bordas_x  = correlate_func(suavizada, 'sobel_x')
 ```
+
+### Testes (`00_teste_correlacao.ipynb`)
+
+Aplica todas as máscaras em `images/Shapes.png` e `images/testpat.1k.color2.tif` e grava em `pipeline/output/00_teste_correlacao/`:
+
+| nº | Arquivo | Máscara |
+|---|---|---|
+| 0 | `<img>_0_painel.png` | painel com todas as saídas |
+| 1 | `<img>_1_original.png` | — |
+| 2–4 | `<img>_2_mean.png`, `_3_gauss.png`, `_4_gauss5.png` | suavização |
+| 5–7 | `<img>_5_sobel_x.png`, `_6_sobel_y.png`, `_7_sobel_magnitude.png` | Sobel |
+| 8 | `<img>_8_laplacian.png` | Laplaciano |
+
+Também verifica o tamanho da saída com e sem zero-padding, testa uma máscara assimétrica 2x3 e compara o resultado com `scipy.ndimage.correlate` (usado só como referência no teste).
 
 ---
 
