@@ -30,7 +30,7 @@ images/Figure1.png
        └───────────────────────┴───────────────────────┘
                    correlation.py  (Correlator / correlate_func / KernelBank ← filters.json)
 
-Funções das etapas 1–5: pipeline/etapas.py  ·  Teste da correlação: 00_teste_correlacao.ipynb
+Cada notebook define as funções que usa  ·  Teste da correlação: 00_teste_correlacao.ipynb
 ```
 
 ---
@@ -47,7 +47,6 @@ correlate_func/
 ├── pipeline/                       # Código e notebooks
 │   ├── correlation.py              # Requisito 1: Correlator, correlate_func, KernelBank
 │   ├── filters.json                # Máscaras: mean, gauss, gauss5, sobel_x, sobel_y, laplacian
-│   ├── etapas.py                   # Requisito 2: funções das etapas 1–5 (usadas pelos notebooks)
 │   │
 │   ├── 00_teste_correlacao.ipynb        # Teste do Requisito 1 com as imagens de images/
 │   ├── 01_segmentacao_roi.ipynb         # Etapa 1: detecta e recorta os 3 gráficos
@@ -109,7 +108,7 @@ poetry run pip install jupyter
 poetry run jupyter notebook pipeline/
 ```
 
-> Execute os notebooks **em ordem** (00 → 05). Cada um importa as funções de `pipeline/etapas.py` (que usa `pipeline/correlation.py`) e grava seus resultados na pasta numerada correspondente em `pipeline/output/`.
+> Execute os notebooks **em ordem** (00 → 05). Cada um define, na célula **Funções**, as funções de que precisa (a filtragem usa `pipeline/correlation.py`) e grava seus resultados na pasta numerada correspondente em `pipeline/output/`.
 
 ---
 
