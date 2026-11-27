@@ -9,6 +9,8 @@ Gera imagens intermediárias após cada função principal para fins didáticos.
 import sys
 from pathlib import Path
 
+import json
+
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
@@ -302,14 +304,24 @@ def run():
     salvar_detectar_paineis(rgb, paineis)
     print(f'detectar_paineis → {len(paineis)} painéis')
 
-    # 4. recortar_roi + PNGs individuais
+    # 4. recortar_roi + PNGs individuais + metadados
     rois = {}
+    metadados = {}
     for nome, painel in zip(SINAIS, paineis):
         roi, (r0, c0) = recortar_roi(rgb, painel)
         rois[nome] = roi
         plt.imsave(OUTPUT / f'{nome}.png', np.clip(roi, 0, 1))
+        metadados[nome] = {
+            'offset': [int(r0), int(c0)],
+            'grid_x': [float(x) for x in painel['grid_x']],
+            'zero': float(painel['zero']),
+            'dy': float(painel['dy']),
+        }
         print(f'  [{nome}]  offset=({r0},{c0})  shape={roi.shape[:2]}')
     salvar_recortar_roi(rois)
+
+    with open(OUTPUT / 'paineis.json', 'w') as f:
+        json.dump(metadados, f, indent=2)
 
     print(f'\nSalvo em {OUTPUT}')
 

@@ -1,37 +1,32 @@
 # correlate_func
 
-Implementação de uma **função de correlação 2D** (Requisito 1) e aplicação dela na **reconstrução de sons cardíacos** a partir de um gráfico (Requisito 2).
+Trabalho prático de Processamento Digital de Imagens:
+
+- **Requisito 1:** uma função de **correlação 2D não normalizada** escrita do zero, só com NumPy ([pipeline/correlation.py](pipeline/correlation.py)).
+- **Requisito 2:** usar essa correlação para **reconstruir os sons cardíacos** dos três gráficos de [images/Figure1.png](images/Figure1.png) (normal, *still*, VSD). A saída são arquivos `.wav` de 5000 Hz, 16 bits PCM, mono.
+
+> Para ver como cada função funciona, passo a passo, com desenhos, valores reais e imagens de cada etapa, abra [`diagrama_pipeline.excalidraw`](diagrama_pipeline.excalidraw) no [Excalidraw](https://excalidraw.com) ou com a extensão do VS Code. Este README é o resumo.
 
 ---
 
-## Conceito
-
-A correlação 2D desliza uma máscara sobre a imagem e calcula, em cada posição, o **produto interno de Frobenius** entre a máscara e a região sob ela — sem inversão do kernel (ao contrário da convolução).
-
----
-
-## Diagrama de Funcionamento
-
-O diagrama detalhado (funções, parâmetros, máscaras, dados passados entre etapas e imagens de saída) está em [`diagrama_pipeline.excalidraw`](diagrama_pipeline.excalidraw) — abra no [Excalidraw](https://excalidraw.com) ou com a extensão do VS Code.
+## Visão geral
 
 ```
-images/Figure1.png
-       │
-       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│  1. Segmentação │───▶│  2. Remoção de  │───▶│  3. Redução de  │───▶│  4. Extração    │───▶│  5. Exportação  │
-│      da ROI     │    │   Elementos     │    │     Ruído       │    │   do Sinal      │    │     .wav        │
-│                 │    │   Gráficos      │    │   e Bordas      │    │                 │    │                 │
-│ Gaussiano+Sobel │    │ Grade, eixos,   │    │ Gaussiano no    │    │ pixel→(t, amp)  │    │ PCM 16 bits     │
-│ (correlation.py)│    │ rótulos S1,S2…  │    │ mapa de azul    │    │ interpol. 5000Hz│    │ 5000 Hz, mono   │
-│ → 3 ROIs        │    │ → ROI limpa     │    │ → curva isolada │    │ → amostras      │    │ + loop ≥ 10 s   │
-└─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘
-       │                       │                       │
-       └───────────────────────┴───────────────────────┘
-                   correlation.py  (Correlator / correlate_func / KernelBank ← filters.json)
+images/Figure1.png (867×707 RGB, 3 gráficos)
+        │
+        ▼
+ 1_roi.py ──────────► 2_remove.py ────────► 3_noise.py ─────────► 4_extract.py ─────────► 5_wav.py
+ acha a grade de      tira a grade, o       Gauss + Sobel:        1 ponto por coluna,     PCM 16 bits,
+ cada gráfico e       texto e os rótulos;   suaviza e realça      pixel → (tempo, amp),   .wav de 0,5 s
+ recorta as 3 ROIs    sobra só a curva      o traço               interpolação a 5000 Hz  + loop de 10 s
+        │                                         │
+        └──── paineis.json (offset, grid_x, zero, dy) ──────────────► 4_extract.py / 5_wav.py
 
-Cada notebook define as funções que usa  ·  Teste da correlação: 00_teste_correlacao.ipynb
+ correlation.py (Correlation + filters.json) é usado pelas etapas 0, 1, 2 e 3
+ 0_correlation_test.py compara a correlação própria com scipy e OpenCV
 ```
+
+As etapas só se comunicam **pelo disco**: cada script lê o que o anterior salvou em `output/` e grava os seus resultados na própria pasta. Por isso dá para rodar uma etapa sozinha, desde que as anteriores já tenham rodado pelo menos uma vez.
 
 ---
 
@@ -39,127 +34,121 @@ Cada notebook define as funções que usa  ·  Teste da correlação: 00_teste_c
 
 ```
 correlate_func/
-├── images/                         # Imagens de entrada
-│   ├── Figure1.png                 # Figura principal do artigo (3 gráficos cardíacos)
-│   ├── Shapes.png                  # Imagem de teste para a correlação
-│   └── testpat.1k.color2.tif       # Imagem de teste colorida
-│
-├── pipeline/                       # Código e notebooks
-│   ├── correlation.py              # Requisito 1: Correlator, correlate_func, KernelBank
-│   ├── filters.json                # Máscaras: mean, gauss, gauss5, sobel_x, sobel_y, laplacian
-│   │
-│   ├── 00_teste_correlacao.ipynb        # Teste do Requisito 1 com as imagens de images/
-│   ├── 01_segmentacao_roi.ipynb         # Etapa 1: detecta e recorta os 3 gráficos
-│   ├── 02_remocao_elementos_graficos.ipynb  # Etapa 2: remove grade, eixos e rótulos
-│   ├── 03_reducao_ruido_e_bordas.ipynb  # Etapa 3: Gaussiano + Sobel via correlation.py
-│   ├── 04_extracao_e_amostragem.ipynb   # Etapa 4: extrai a curva e reamostra para 5000 Hz
-│   └── 05_exportacao_wav.ipynb          # Etapa 5: grava .wav e versões em loop
-│
-│   └── output/                     # Gerado pelos notebooks
-│       ├── 00_teste_correlacao/    # shapes_* e testpat_*: original, mean, gauss, gauss5, sobel, laplaciano
-│       ├── 01_segmentacao/         # ROIs originais + mapa de bordas
-│       ├── 02_remocao_elementos/   # ROIs sem grade e sem rótulos
-│       ├── 03_ruido_e_bordas/      # Sobel X, Sobel Y, magnitude, curvas suavizadas
-│       ├── 04_extracao_amostragem/ # Curvas extraídas + comparação de espectros
-│       └── wav/
-│           ├── normal.wav          # 0,5 s — PCM 16 bits, 5000 Hz, mono
-│           ├── still.wav
-│           ├── vsd.wav
-│           ├── normal_loop.wav     # ≥ 10 s em loop
-│           ├── still_loop.wav
-│           └── vsd_loop.wav
-│
-├── main.py                         # Roda todos os notebooks em ordem
-├── diagrama_pipeline.excalidraw    # Diagrama detalhado do fluxo
+├── main.py                       # roda as etapas 0 → 5 em ordem (ou só as escolhidas)
+├── diagrama_pipeline.excalidraw  # explicação detalhada, função por função
+├── images/
+│   ├── Figure1.png               # figura com os 3 gráficos cardíacos (entrada do Requisito 2)
+│   ├── Shapes.png                # imagem de teste da correlação (400×800)
+│   └── testpat.1k.color2.tif     # imagem de teste da correlação (1024×1024)
+├── pipeline/
+│   ├── correlation.py            # Requisito 1: classe Correlation
+│   ├── filters.json              # máscaras: mean, gauss, sobel_x, sobel_y (todas 3×3)
+│   ├── 0_correlation_test.py     # Etapa 0: valida a correlação contra scipy e cv2
+│   ├── 1_roi.py                  # Etapa 1: segmentação das 3 ROIs
+│   ├── 2_remove.py               # Etapa 2: remoção de elementos gráficos
+│   ├── 3_noise.py                # Etapa 3: redução de ruído e realce de bordas
+│   ├── 4_extract.py              # Etapa 4: extração e reamostragem do sinal
+│   └── 5_wav.py                  # Etapa 5: exportação WAV
+├── output/                       # gerado pelo pipeline
+│   ├── 0_correlation_test/       # mean.png, gauss.png, sobel_x.png, sobel_y.png
+│   ├── 1_roi/                    # normal/still/vsd.png, paineis.json, figuras 0_ a 4_
+│   ├── 2_remove_el/              # <sinal>_limpa.png, 1_etapas_remocao.png
+│   ├── 3_noise_reduction/        # <sinal>_suavizada.png, <sinal>_bordas.png
+│   ├── 4_extraction/             # <sinal>_curva.png, <sinal>_forma_de_onda.png, comparacao.png
+│   └── wav/                      # <sinal>.wav, <sinal>_loop.wav
 ├── pyproject.toml
-├── poetry.toml                     # Configura .venv local
+├── poetry.toml                   # cria o .venv dentro do projeto
 └── poetry.lock
 ```
 
 ---
 
-## Como Usar
+## Como usar
 
-### 1. Instalar dependências
+### 1. Instalar
+
+Precisa de Python ≥ 3.14 e [Poetry](https://python-poetry.org/).
 
 ```bash
 poetry install --no-root
 ```
 
-> O ambiente virtual é criado em `.venv/` na raiz do projeto (configurado via `poetry.toml`).
+O ambiente virtual fica em `.venv/` na raiz do projeto (configurado em `poetry.toml`). Dependências: `numpy`, `matplotlib`, `scipy` e `opencv-python`. O scipy e o OpenCV só são usados como referência na Etapa 0 e, na Etapa 2, para os componentes conexos (`scipy.ndimage`).
 
-### 2. Rodar o pipeline inteiro
-
-```bash
-poetry run python main.py            # executa os notebooks 00 → 05 em ordem
-poetry run python main.py 1 2 5      # só as etapas escolhidas (número do notebook)
-poetry run python main.py --salvar   # também grava as saídas dentro dos .ipynb
-```
-
-O `main.py` executa o código de cada notebook sem abrir janelas (as figuras vão direto para `pipeline/output/`). Se um notebook falhar, ele para e mostra o notebook e a célula do erro. O `--salvar` usa o Jupyter (`poetry run pip install jupyter`). O pipeline completo leva cerca de 2 minutos, a maior parte no teste da correlação com a imagem de 1024x1024.
-
-### 3. Abrir os notebooks
+### 2. Rodar
 
 ```bash
-# Instalar Jupyter caso não tenha
-poetry run pip install jupyter
-
-# Iniciar o servidor
-poetry run jupyter notebook pipeline/
+poetry run python main.py          # todas as etapas, 0 → 5
+poetry run python main.py 1 2 3    # só as etapas escolhidas (sempre na ordem 0 → 5)
+poetry run python pipeline/4_extract.py   # um script sozinho
 ```
 
-> Execute os notebooks **em ordem** (00 → 05). Cada um define, na célula **Funções**, as funções de que precisa (a filtragem usa `pipeline/correlation.py`) e grava seus resultados na pasta numerada correspondente em `pipeline/output/`.
+O `main.py` muda o matplotlib para o backend `Agg`, então nenhuma janela é aberta e todas as figuras vão direto para `output/`. Para cada etapa ele imprime o tempo gasto e um resumo (número de painéis, pixels removidos, amostras geradas etc.).
+
+> A correlação é um laço duplo em Python puro, como pede o Requisito 1, então é a parte lenta. A Etapa 0 (imagem de 1024×1024) e a Etapa 1 (Figure1 inteira) são as que mais demoram.
 
 ---
 
-## Requisito 1 — Correlação 2D (`correlation.py`)
+## Requisito 1 — Correlação 2D (`pipeline/correlation.py`)
 
-| Símbolo | Descrição |
+$$g(i, j) = \sum_{u=0}^{m-1} \sum_{v=0}^{n-1} f(i+u,\ j+v)\cdot w(u, v)$$
+
+A máscara desliza sobre a imagem e, em cada posição, soma os produtos ponto a ponto. Diferente da convolução, a máscara **não é girada**. A operação é **não normalizada**: o resultado é a soma bruta dos produtos, sem dividir pela energia da janela, e por isso pode ser negativo (Sobel).
+
+| Método | O que faz |
 |---|---|
-| `Correlator` | Classe que aplica a correlação 2D com ou sem zero-padding |
-| `correlate_func(img, kernel, zero_ext=True)` | Atalho funcional para `Correlator().apply()` |
-| `KernelBank` | Carrega as máscaras de `filters.json` |
-
-**Máscaras disponíveis** (`filters.json`): `mean`, `gauss`, `gauss5`, `sobel_x`, `sobel_y`, `laplacian`
-
-### Exemplo
+| `Correlation(zero_padding=True)` | `True`: saída do mesmo tamanho da entrada, com bordas preenchidas com zeros. `False`: só onde a máscara cabe inteira, `(h−m+1)×(w−n+1)` |
+| `load(source)` | Converte para `float64` 2D. Aceita um `ndarray`, um caminho de imagem (convertido para cinza pela média dos canais) ou o nome de um kernel de `filters.json` |
+| `_zero_extend(image, m, n)` | Zero-padding feito à mão (sem `np.pad`). Com máscara de tamanho par, o pixel a mais vai para baixo/direita |
+| `apply(image, kernel)` | Aplica a correlação. Os dois argumentos passam por `load()` |
 
 ```python
-from pipeline.correlation import correlate_func
+from correlation import Correlation   # com pipeline/ no sys.path
 
-suavizada = correlate_func(imagem, 'gauss')
-bordas_x  = correlate_func(suavizada, 'sobel_x')
+corr  = Correlation(zero_padding=True)
+suave = corr.apply('images/Shapes.png', 'gauss')
+gx    = corr.apply(suave, 'sobel_x')
 ```
 
-### Testes (`00_teste_correlacao.ipynb`)
+**Máscaras** (`filters.json`, todas 3×3):
 
-Aplica todas as máscaras em `images/Shapes.png` e `images/testpat.1k.color2.tif` e grava em `pipeline/output/00_teste_correlacao/`:
-
-| nº | Arquivo | Máscara |
+| Nome | Máscara | Uso |
 |---|---|---|
-| 0 | `<img>_0_painel.png` | painel com todas as saídas |
-| 1 | `<img>_1_original.png` | — |
-| 2–4 | `<img>_2_mean.png`, `_3_gauss.png`, `_4_gauss5.png` | suavização |
-| 5–7 | `<img>_5_sobel_x.png`, `_6_sobel_y.png`, `_7_sobel_magnitude.png` | Sobel |
-| 8 | `<img>_8_laplacian.png` | Laplaciano |
+| `mean` | todos os 9 valores = 1/9 | média, passa-baixa uniforme |
+| `gauss` | `[1 2 1; 2 4 2; 1 2 1] / 16` | suavização gaussiana (binomial) |
+| `sobel_x` | `[-1 0 1; -2 0 2; -1 0 1]` | bordas verticais |
+| `sobel_y` | `[-1 -2 -1; 0 0 0; 1 2 1]` | bordas horizontais |
 
-Também verifica o tamanho da saída com e sem zero-padding, testa uma máscara assimétrica 2x3 e compara o resultado com `scipy.ndimage.correlate` (usado só como referência no teste).
+**Validação** (`0_correlation_test.py`): aplica os 4 filtros em `Shapes.png` e `testpat.1k.color2.tif` e compara com `scipy.signal.correlate2d(mode='same', boundary='fill')` e `cv2.filter2D(borderType=BORDER_CONSTANT)`. Para cada filtro sai uma figura (Original | Nossa impl. | scipy | cv2) com a mesma escala de cinza nas três implementações. O erro máximo em relação ao scipy é **0**.
 
 ---
 
-## Requisito 2 — Reconstrução dos Áudios
+## Requisito 2 — Da figura ao áudio
 
-Lê `images/Figure1.png` e gera os 6 arquivos `.wav` em `pipeline/output/wav/`:
+| Etapa | Script | O que faz | Saída |
+|---|---|---|---|
+| 1 | `1_roi.py` | Gauss + \|Sobel\| na figura. Linhas que atravessam o gráfico inteiro e se repetem com espaçamento constante são a grade (`centros_de_linhas`, `sequencias_regulares`). Daí saem topo (+100 %), zero (0 %), base (−100 %) e as marcas de tempo de cada painel (`detectar_paineis`), e a área interna é recortada com margem de 2 px (`recortar_roi`) | 3 ROIs + `paineis.json` |
+| 2 | `2_remove.py` | Pixels claros e sem cor (a grade) viram branco. Fica só o que é azul (`B − max(R,G)` suavizado com Gauss, limiar 0.12), o que já elimina o texto preto. Dos componentes conexos (8-conexos), fica a curva, que atravessa mais de 10 % da largura, mais os pedaços a até 2 px dela. Os rótulos S1, S2, SM, VSD e *systole* saem | `<sinal>_limpa.png` |
+| 3 | `3_noise.py` | Inverte a imagem (fundo = 0, para combinar com o zero-padding). Suaviza com Gauss, calcula a magnitude do Sobel `√(gx²+gy²)` e faz o realce `suave − 0.1·\|∇\|`, que afina o traço | `<sinal>_suavizada.png`, `<sinal>_bordas.png` (realce) |
+| 4 | `4_extract.py` | Escolhe 1 ponto por coluna: o centro de massa, ou a ponta do traço em picos e vales para não achatá-los. Converte pixel → tempo (pelo `grid_x` e por `TEMPO_INICIAL`, com 50 ms entre marcas) e pixel → amplitude (`dy` = 25 %). Depois interpola linearmente em 5000 Hz: 0,5 s = 2500 amostras | figuras da curva e da forma de onda |
+| 5 | `5_wav.py` | Refaz a extração da etapa 4 e converte para int16 (`× 32767`). Grava com o módulo `wave` (mono, 16 bits, 5000 Hz) e repete o trecho 20× para a versão em loop | 6 arquivos `.wav` |
 
-| Arquivo | Duração | Descrição |
+### Arquivos de áudio (`output/wav/`)
+
+| Arquivo | Duração | Conteúdo |
 |---|---|---|
-| `normal.wav` | 0,5 s | Sinal cardíaco normal |
-| `still.wav` | 0,5 s | Sinal cardíaco em repouso |
-| `vsd.wav` | 0,5 s | Sinal com VSD (sopro) |
-| `normal_loop.wav` | ≥ 10 s | Loop do sinal normal |
-| `still_loop.wav` | ≥ 10 s | Loop do sinal em repouso |
-| `vsd_loop.wav` | ≥ 10 s | Loop do sinal com VSD |
+| `normal.wav` | 0,5 s | coração normal: S1 e S2 |
+| `still.wav` | 0,5 s | S1, S2 e sopro de Still (sopro sistólico inocente, "SM" na figura) |
+| `vsd.wav` | 0,5 s | comunicação interventricular (VSD): sopro holossistólico entre S1 e S2 |
+| `normal_loop.wav`, `still_loop.wav`, `vsd_loop.wav` | 10 s | o trecho de 0,5 s repetido 20 vezes |
 
-**Parâmetros de áudio:** 5000 Hz · 16 bits PCM · mono
+Parâmetros: **5000 Hz · 16 bits PCM · mono**. A amplitude segue a escala do gráfico (100 % = fundo de escala do int16), sem normalização. Os picos ficam em torno de 42 % a 74 %.
 
-Os rótulos de tempo (ex.: `5.665 s`, passo `0.05 s`) estão hardcoded no notebook 05 e transcritos da figura; as posições em pixels são detectadas automaticamente pelas linhas da grade.
+---
+
+## Limitações conhecidas
+
+- **Instantes iniciais fixos no código:** `TEMPO_INICIAL` em `4_extract.py` e `5_wav.py` foi transcrito à mão dos rótulos do eixo de tempo da figura (`t0` de cada gráfico, passo de 0,05 s). As posições em pixels são detectadas automaticamente, mas os valores em segundos não.
+- **Limiares calibrados para a Figure1:** borda > 0.05, perfis 0.85/0.90, grade com saturação < 0.10 e brilho > 0.55, azul > 0.12, largura mínima de 10 %, realce `k = 0.1`. Uma figura com outra resolução ou outras cores exige revisar esses valores (a lista completa está na seção H do diagrama).
+- **Código duplicado:** `carregar_curva`, `extrair_curva` e `reamostrar_sinal` estão copiados entre as etapas 4 e 5, porque nomes de módulo que começam com dígito não podem ser importados com `import`. Uma mudança em um precisa ser repetida no outro.
+- **Loops sem crossfade:** a emenda a cada 0,5 s pode gerar um pequeno clique.
